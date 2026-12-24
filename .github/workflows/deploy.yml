@@ -10,7 +10,7 @@ jobs:
         with:
           node-version: 24
       - run: pnpm install
-      - run: pnpm run generate-changelog && pnpm exec vite build
+      - run: touch CHANGELOG.md && pnpm exec vite build
       - uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
