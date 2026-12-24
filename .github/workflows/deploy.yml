@@ -12,8 +12,8 @@ jobs:
       - run: cp .env.example .env || true
       - run: pnpm install --no-frozen-lockfile
       - run: touch CHANGELOG.md && NODE_OPTIONS="--max-old-space-size=6144" pnpm exec vite build
-      - uses: cloudflare/wrangler-action@v3
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: pages deploy dist --project-name=tweb
+      - run: npm install -g wrangler
+      - run: wrangler pages deploy dist --project-name=tweb
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
