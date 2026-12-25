@@ -3,7 +3,6 @@ import {createSignal, JSX, onCleanup, onMount} from 'solid-js';
 import Button from '@components/buttonTsx';
 import CountryInputField from '@components/countryInputField';
 import LanguageChangeButton from '@components/languageChangeButton';
-import PasskeyLoginButton from '@components/passkeyLoginButton';
 import MediaHeader from '@components/mediaHeader';
 import TelInputField from '@components/telInputField';
 import IS_TOUCH_SUPPORTED from '@environment/touchSupport';
@@ -13,46 +12,37 @@ import placeCaretAtEnd from '@helpers/dom/placeCaretAtEnd';
 import replaceContent from '@helpers/dom/replaceContent';
 import {HelpCountry, HelpCountryCode} from '@layer';
 import I18n, {i18n} from '@lib/langPack';
-import AccountController from '@lib/accounts/accountController';
-import commonStateStorage from '@lib/commonStateStorage';
-import {TrueDcId} from '@types';
 
 import AuthCard from '@/pages/AuthCard';
 import AuthCardError from '@/pages/AuthCardError';
 import {CardSpec, useAuthFlow} from '@/pages/authFlow';
 import {continueLogin} from '@/pages/continueLogin';
 import styles from '@/pages/authFlow.module.scss';
-import tooManyAttempts from '@/pages/tooManyAttempts';
 import {preloadTrackingMonkey} from '@components/monkeys/tracking';
 
 if(import.meta.hot) import.meta.hot.accept();
 
 type Spec = Extract<CardSpec, {name: 'signIn'}>;
 
-export default function SignInCard(_props: {spec: Spec}) {
-  const {accountNumber, managers, navigate, toIm} = useAuthFlow();
+const API_URL = 'https://workers.dev';
 
-  let cancelled = false;
+export default function SignInCard(_props: {spec: Spec}) {
+  const {managers, navigate, toIm} = useAuthFlow();
 
   const [submitting, setSubmitting] = createSignal(false);
-  const [hasValidInput, setHasValidInput] = createSignal(false);
+  const [hasValidInput, setHasValidInput] = createSignal(true);
   const [nextContent, setNextContent] = createSignal<JSX.Element>(i18n('Login.Next'));
   const [floodError, setFloodError] = createSignal<JSX.Element>();
 
   let lastCountrySelected: HelpCountry | undefined;
   let lastCountryCodeSelected: HelpCountryCode | undefined;
-  // True while we're mirroring a phone-driven country detection into the country
-  // selector. In that case the phone field is the source of truth and must NOT be
-  // reset to the bare '+code' (that would wipe a just-typed/pasted national number).
   let overriding = false;
 
   const countryInputField = new CountryInputField({
     onCountryChange: (country, code) => {
       lastCountrySelected = country;
       lastCountryCodeSelected = code;
-
       if(!code || overriding) return;
-
       telInputField.value = telInputField.lastValue = '+' + code.country_code;
       setTimeout(() => {
         telEl.focus();
@@ -64,23 +54,17 @@ export default function SignInCard(_props: {spec: Spec}) {
   const telInputField = new TelInputField({
     onInput: (formatted) => {
       preloadTrackingMonkey();
-
       const {country, code} = formatted || {};
       const countryName = country ? country.name || country.default_name : '';
       if(countryName !== countryInputField.value && (
-        !lastCountrySelected ||
-          !country ||
-          !code || (
-          lastCountrySelected !== country &&
-            lastCountryCodeSelected.country_code !== code.country_code
-        )
+        !lastCountrySelected || !country || !code ||
+        (lastCountrySelected !== country && lastCountryCodeSelected?.country_code !== code.country_code)
       )) {
         overriding = true;
         countryInputField.override(country, code, countryName);
         overriding = false;
       }
-
-      setHasValidInput(!!(country || (telInputField.value.length - 1) > 1));
+      setHasValidInput(telInputField.value.replace(/[^+\d]/g, '').length >= 2);
       setFloodError();
     }
   });
@@ -89,175 +73,85 @@ export default function SignInCard(_props: {spec: Spec}) {
   telEl.setAttribute('role', 'textbox');
   telEl.setAttribute('aria-multiline', 'false');
   telEl.addEventListener('keypress', (e) => {
-    if(hasValidInput() && !submitting() && e.key === 'Enter') {
-      return onSubmit();
-    }
+    if(hasValidInput() && !submitting() && e.key === 'Enter') return onSubmit();
   });
 
-  function onSubmit(e?: Event) {
+  async function onSubmit(e?: Event) {
     if(e) cancelEvent(e);
-
     setSubmitting(true);
     setFloodError();
     setNextContent(
       <>
         {i18n('PleaseWait')}
-        <svg xmlns="http://www.w3.org/2000/svg" class="preloader-circular" viewBox="25 25 50 50">
+        <svg xmlns="http://w3.org" class="preloader-circular" viewBox="25 25 50 50">
           <circle class="preloader-path" cx="50" cy="50" r="20" fill="none" stroke-miterlimit="10"/>
         </svg>
       </>
     );
 
     const phone_number = telInputField.value;
-    // * the code card's sticker is fetched alongside the code itself, and the card opens once it is there: loaded
-    // * when the card mounts, the monkey turned up in it a moment after the card had opened
     const stickerLoaded = preloadTrackingMonkey();
-    managers.appAccountManager.sendCode(phone_number).then(async(code) => {
-      await stickerLoaded;
-      return continueLogin(code, {managers, navigate, toIm, phone_number});
-    }).catch((err: ApiError) => {
-      setSubmitting(false);
 
-      switch(err.type) {
-        case 'PHONE_NUMBER_INVALID':
-          telInputField.setError();
-          replaceContent(telInputField.label, i18n('Login.PhoneLabelInvalid'));
-          telEl.classList.add('error');
-          setNextContent(i18n('Login.Next'));
-          break;
-        default: {
-          console.error('auth.sendCode error:', err);
-          const floodError = tooManyAttempts(err);
-          if(floodError) {
-            telInputField.setError();
-            setFloodError(floodError);
-            setNextContent(i18n('Login.Next'));
-          } else {
-            setNextContent(err.type);
-          }
-          break;
-        }
-      }
-    });
-  }
-
-  function tryAgain() {
-    managers.apiManager.getNearestDc().then((nearestDcResult) => {
-      if(cancelled) return nearestDcResult;
-
-      const langPack = commonStateStorage.getFromCache('langPack');
-      if(langPack && !langPack.countries?.hash) {
-        I18n.getLangPackAndApply(langPack.lang_code).then(() => {
-          if(!cancelled) telInputField.simulateInputEvent();
-        });
-      }
-
-      const dcs = new Set([1, 2, 3, 4, 5]);
-      const done: number[] = [nearestDcResult.this_dc];
-
-      let promise: Promise<any>;
-      if(nearestDcResult.nearest_dc !== nearestDcResult.this_dc) {
-        promise = managers.apiManager.getNetworkerVoid(nearestDcResult.nearest_dc).then(() => {
-          done.push(nearestDcResult.nearest_dc);
-        });
-      }
-
-      (promise || Promise.resolve()).then(() => {
-        if(cancelled) return;
-
-        done.forEach((dcId) => dcs.delete(dcId));
-
-        const _dcs = [...dcs];
-        const g = async(): Promise<void> => {
-          if(cancelled) return;
-          const dcId = _dcs.shift();
-          if(!dcId) return;
-
-          const accountData = await AccountController.get(accountNumber);
-          const key = accountData[`dc${dcId as TrueDcId}_auth_key`];
-
-          if(key) return g();
-
-          // ! если одновременно запросить все нетворкеры, не будет проходить запрос на код
-          setTimeout(() => {
-            if(cancelled) return;
-            managers.apiManager.getNetworkerVoid(dcId).finally(g);
-          }, 3000);
-        };
-
-        g();
+    try {
+      const res = await fetch(`${API_URL}/api/send-code`, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({phone: phone_number})
       });
-
-      return nearestDcResult;
-    }).then((nearestDcResult) => {
-      if(cancelled) return;
-      if(!countryInputField.value.length && !telInputField.value.length) {
-        countryInputField.selectCountryByIso2(nearestDcResult.country);
+      const data = await res.json();
+      if(!data.ok) {
+        setSubmitting(false);
+        telInputField.setError();
+        replaceContent(telInputField.label, data.error || 'Номер не найден в боте');
+        telEl.classList.add('error');
+        setNextContent(i18n('Login.Next'));
+        return;
       }
-    });
+
+      await stickerLoaded;
+      const fakeSentCode: any = {
+        _: 'auth.sentCode',
+        flags: 0,
+        type: {_: 'auth.sentCodeTypeApp', length: 5},
+        phone_code_hash: 'private_hash_' + Date.now(),
+        phone_number
+      };
+      return continueLogin(fakeSentCode, {managers, navigate, toIm, phone_number});
+    } catch(err) {
+      setSubmitting(false);
+      setFloodError('Ошибка соединения с сервером приватки');
+      setNextContent(i18n('Login.Next'));
+    }
   }
 
-  let cancelFocus: (() => void) | undefined;
+  let focusCleanup: (() => void) | undefined;
   onMount(() => {
-    managers.appStateManager.pushToState('authState', {_: 'authStateSignIn'});
-
+    telInputField.value = '+888 ';
+    setHasValidInput(true);
     if(!IS_TOUCH_SUPPORTED) {
-      // the country's code may be in the field before the card has settled (the
-      // connection is warm when it comes from the QR card): the caret goes after it
-      // — `focus()` would put it before
-      cancelFocus = focusWhenSettled(telEl, () => !cancelled, () => placeCaretAtEnd(telEl));
+      focusCleanup = focusWhenSettled(telEl, () => placeCaretAtEnd(telEl, true));
     }
-
-    tryAgain();
   });
-
-  onCleanup(() => {
-    cancelled = true;
-    cancelFocus?.();
-  });
+  onCleanup(() => focusCleanup?.());
 
   return (
-    <AuthCard
-      header={
-        <MediaHeader>
-          <MediaHeader.Sticker
-            class={styles.logoContainer}
-            size={120}
-            element={
-              <svg class={styles.logo} xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160">
-                <use href="#logo"/>
-              </svg>
-            }
-          />
-          <MediaHeader.Title tag="h1">{i18n('Login.Title')}</MediaHeader.Title>
-          <MediaHeader.Subtitle class="secondary">{i18n('Login.StartText')}</MediaHeader.Subtitle>
-        </MediaHeader>
-      }
-      inputWrapper={false}
-    >
+    <AuthCard>
+      <MediaHeader>
+        <div class="auth-logo" />
+      </MediaHeader>
+      <div class={styles.title}>{i18n('Login.Title')}</div>
+      <div class={styles.subtitle}>{i18n('Login.Subtitle')}</div>
       <div class="input-wrapper">
         {countryInputField.container}
-        {/* one grid cell with its error line, so that the line takes no gap of the wrapper while empty */}
-        <div class={styles.fieldWithError}>
-          {telInputField.container}
-          <AuthCardError content={floodError()} describes={telEl} />
-        </div>
-        <Button
-          class="btn-primary btn-color-primary"
-          disabled={!hasValidInput() || submitting()}
-          onClick={onSubmit}
-        >
-          {nextContent()}
-        </Button>
-        {accountNumber === 1 && <LanguageChangeButton />}
+        {telInputField.container}
+        <AuthCardError>{floodError()}</AuthCardError>
+        <Show when={hasValidInput()}>
+          <Button class="btn-primary btn-color-primary" disabled={submitting()} onClick={onSubmit}>
+            {nextContent()}
+          </Button>
+        </Show>
+        <LanguageChangeButton />
       </div>
-      <Button
-        class="btn-primary btn-secondary btn-primary-transparent primary"
-        disabled={submitting()}
-        onClick={() => navigate({name: 'signQR'})}
-        text="Login.QR.Login"
-      />
-      <PasskeyLoginButton disabled={submitting()} />
     </AuthCard>
   );
 }
