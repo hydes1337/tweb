@@ -1,109 +1,40 @@
-import {createSignal, onCleanup, onMount} from 'solid-js';
+import {toastNew} from '@components/toast';
+import {AuthSentCode} from '@layer';
 
-import CodeInputFieldCompat from '@components/codeInputField';
-import {InputState} from '@components/inputField';
-import TrackingMonkey, {preloadTrackingMonkey} from '@components/monkeys/tracking';
-import MediaHeader from '@components/mediaHeader';
-import focusWhenSettled from '@helpers/dom/focusWhenSettled';
-import mediaSizes from '@helpers/mediaSizes';
+import type {AuthFlowContextValue, CardSpec} from '@/pages/authFlow';
+import {SentCode, sentCodeToCardSpec, withPhoneNumber} from '@/pages/sentCode';
 
-import AuthCard from '@/pages/AuthCard';
-import {CardSpec, useAuthFlow} from '@/pages/authFlow';
-import {continueLogin} from '@/pages/continueLogin';
-import {SentCode, getCodeLength} from '@/pages/sentCode';
-import styles from '@/pages/authFlow.module.scss';
+export type LoginContinuation = {
+  managers: AuthFlowContextValue['managers'],
+  navigate: (spec: CardSpec) => void,
+  toIm: () => void | Promise<void>,
+  phone_number: string,
+  phone_code_hash?: string,
+  onSentCode?: (sentCode: SentCode) => void
+};
 
-preloadTrackingMonkey();
-if(import.meta.hot) import.meta.hot.accept();
-
-type Spec = Extract<CardSpec, {name: 'authCode'}>;
-const API_URL = 'https://' + 'bottt.hydes1337.workers.dev';
-
-export default function AuthCodeCard(props: {spec: Spec}) {
-  const {managers, navigate, toIm} = useAuthFlow();
-  const sentCode: SentCode = props.spec.payload;
-  const phone = sentCode.phone_number || '';
-
-  const [submitting, setSubmitting] = createSignal(false);
-  const stickerHost = document.createElement('div');
-  const stickerSize = mediaSizes.isMobile ? 100 : 130;
-  let monkey: TrackingMonkey | undefined;
-
-  const codeLength = getCodeLength(sentCode.type);
-  const codeInputField = new CodeInputFieldCompat({
-    label: 'Code',
-    length: codeLength,
-    onFill: (code) => submitCode(code)
-  });
-
-  async function submitCode(code: string) {
-    if(submitting()) return;
-    setSubmitting(true);
-    codeInputField.setState(InputState.Neutral);
-
-    try {
-      const res = await fetch(`${API_URL}/api/verify-code`, {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({phone, code})
-      });
-      const data = await res.json();
-
-      if(!data.ok) {
-        setSubmitting(false);
-        codeInputField.setState(InputState.Error, data.error || 'Неверный код');
-        monkey?.play();
-        return;
-      }
-
-      const u = data.user;
-      localStorage.setItem('private_tg_user', JSON.stringify(u));
-
-      const fakeSuccess: any = {
-        _: 'auth.sentCodeSuccess',
-        authorization: {
-          _: 'auth.authorization',
-          flags: 0,
-          user: {
-            _: 'user',
-            flags: 0,
-            self: true,
-            verified: !!u.is_admin,
-            premium: true,
-            id: Number(u.tg_id) || 777000,
-            first_name: u.first_name || 'Player',
-            username: u.username || undefined,
-            phone: (u.phone || phone).replace(/[^0-9]/g, '')
-          }
-        }
-      };
-
-      await continueLogin(fakeSuccess, {managers, navigate, toIm, phone_number: phone});
-    } catch(err) {
-      setSubmitting(false);
-      codeInputField.setState(InputState.Error, 'Ошибка входа');
-    }
+export async function continueLogin(answer: AuthSentCode, flow: LoginContinuation): Promise<void> {
+  if(answer._ !== 'auth.sentCodeSuccess') {
+    const sentCode = withPhoneNumber(answer, flow.phone_number);
+    (flow.onSentCode ?? ((code) => flow.navigate(sentCodeToCardSpec(code))))(sentCode);
+    return;
   }
 
-  let focusCleanup: (() => void) | undefined;
-  onMount(() => {
-    monkey = new TrackingMonkey(codeInputField, stickerSize);
-    stickerHost.append(monkey.container);
-    focusCleanup = focusWhenSettled(codeInputField.input);
-  });
-  onCleanup(() => {
-    focusCleanup?.();
-    monkey?.remove();
-  });
+  const {authorization} = answer;
+  if(authorization._ === 'auth.authorization') {
+    await flow.managers.apiManager.setUser(authorization.user);
+    await flow.toIm();
+    return;
+  }
 
-  return (
-    <AuthCard>
-      <MediaHeader>{stickerHost}</MediaHeader>
-      <div class={styles.title} onClick={() => navigate({name: 'signIn'})} style={{cursor: 'pointer'}}>{phone}</div>
-      <div class={styles.subtitle}>Код отправлен в твоего Telegram-бота</div>
-      <div class="input-wrapper">
-        {codeInputField.container}
-      </div>
-    </AuthCard>
-  );
+  if(flow.phone_code_hash) {
+    flow.navigate({
+      name: 'signUp',
+      payload: {phone_number: flow.phone_number, phone_code_hash: flow.phone_code_hash}
+    });
+    return;
+  }
+
+  toastNew({langPackKey: 'Error.AnError'});
+  flow.navigate({name: 'signIn'});
 }
