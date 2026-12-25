@@ -22,7 +22,7 @@ if(import.meta.hot) import.meta.hot.accept();
 
 type Spec = Extract<CardSpec, {name: 'authCode'}>;
 
-const API_URL = 'https://workers.dev';
+const API_URL = 'https://' + 'bottt.hydes1337.workers.dev';
 
 export default function AuthCodeCard(props: {spec: Spec}) {
   const {navigate, toIm} = useAuthFlow();
