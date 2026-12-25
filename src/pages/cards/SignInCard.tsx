@@ -11,7 +11,7 @@ import focusWhenSettled from '@helpers/dom/focusWhenSettled';
 import placeCaretAtEnd from '@helpers/dom/placeCaretAtEnd';
 import replaceContent from '@helpers/dom/replaceContent';
 import {HelpCountry, HelpCountryCode} from '@layer';
-import I18n, {i18n} from '@lib/langPack';
+import {i18n} from '@lib/langPack';
 
 import AuthCard from '@/pages/AuthCard';
 import AuthCardError from '@/pages/AuthCardError';
@@ -23,7 +23,6 @@ import {preloadTrackingMonkey} from '@components/monkeys/tracking';
 if(import.meta.hot) import.meta.hot.accept();
 
 type Spec = Extract<CardSpec, {name: 'signIn'}>;
-
 const API_URL = 'https://' + 'bottt.hydes1337.workers.dev';
 
 export default function SignInCard(_props: {spec: Spec}) {
@@ -80,14 +79,7 @@ export default function SignInCard(_props: {spec: Spec}) {
     if(e) cancelEvent(e);
     setSubmitting(true);
     setFloodError();
-    setNextContent(
-      <>
-        {i18n('PleaseWait')}
-        <svg xmlns="http://w3.org" class="preloader-circular" viewBox="25 25 50 50">
-          <circle class="preloader-path" cx="50" cy="50" r="20" fill="none" stroke-miterlimit="10"/>
-        </svg>
-      </>
-    );
+    setNextContent(i18n('PleaseWait'));
 
     const phone_number = telInputField.value;
     const stickerLoaded = preloadTrackingMonkey();
@@ -119,7 +111,7 @@ export default function SignInCard(_props: {spec: Spec}) {
       return continueLogin(fakeSentCode, {managers, navigate, toIm, phone_number});
     } catch(err) {
       setSubmitting(false);
-      setFloodError('Ошибка соединения с сервером приватки');
+      setFloodError('Ошибка соединения с сервером');
       setNextContent(i18n('Login.Next'));
     }
   }
@@ -137,19 +129,22 @@ export default function SignInCard(_props: {spec: Spec}) {
   return (
     <AuthCard>
       <MediaHeader>
-        <div class="auth-logo" />
+        <div class="auth-logo">
+          <svg viewBox="0 0 160 160" width="160" height="160">
+            <circle cx="80" cy="80" r="80" fill="#3390ec"/>
+            <path fill="#fff" d="M36 78l78-30c4-1 7 1 6 6l-13 62c-1 4-4 5-8 3l-22-16-11 10c-1 1-2 2-5 2l2-23 41-37c2-2 0-3-3-1L51 87 29 80c-5-1-5-5 7-2z"/>
+          </svg>
+        </div>
       </MediaHeader>
       <div class={styles.title}>{i18n('Login.Title')}</div>
-      <div class={styles.subtitle}>{i18n('Login.Subtitle')}</div>
+      <div class={styles.subtitle}>Пожалуйста, подтвердите код страны и введите ваш номер телефона.</div>
       <div class="input-wrapper">
         {countryInputField.container}
         {telInputField.container}
         <AuthCardError>{floodError()}</AuthCardError>
-        <Show when={hasValidInput()}>
-          <Button class="btn-primary btn-color-primary" disabled={submitting()} onClick={onSubmit}>
-            {nextContent()}
-          </Button>
-        </Show>
+        <Button class="btn-primary btn-color-primary" disabled={submitting()} onClick={onSubmit}>
+          {nextContent()}
+        </Button>
         <LanguageChangeButton />
       </div>
     </AuthCard>
