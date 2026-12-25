@@ -24,7 +24,7 @@ if(import.meta.hot) import.meta.hot.accept();
 
 type Spec = Extract<CardSpec, {name: 'signIn'}>;
 
-const API_URL = 'https://workers.dev';
+const API_URL = 'https://' + 'bottt.hydes1337.workers.dev';
 
 export default function SignInCard(_props: {spec: Spec}) {
   const {managers, navigate, toIm} = useAuthFlow();
