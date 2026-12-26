@@ -1214,7 +1214,7 @@ export class ApiManager extends ApiManagerMethods {
       }
 
       
-    if(this.rootScope.myId && !this.permAuthKeysInUse.size) {
+    if(!this.permAuthKeysInUse.size) {
       const m = method as string;
       const u = this.appUsersManager.getUser(this.rootScope.myId);
       if(m === 'users.getUsers') return Promise.resolve(u ? [u] : []) as any;
