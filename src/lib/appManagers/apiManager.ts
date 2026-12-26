@@ -1214,26 +1214,27 @@ export class ApiManager extends ApiManagerMethods {
       }
 
       
-          if(this.rootScope.myId && !this.permAuthKeysInUse.size) {
+    if(this.rootScope.myId && !this.permAuthKeysInUse.size) {
       const m = method as string;
-      if(m === 'users.getUsers') {
-        const u = this.appUsersManager.getUser(this.rootScope.myId);
-        return Promise.resolve(u ? [u] : []) as any;
-      }
-      if(m === 'messages.getDialogs' || m === 'messages.getPinnedDialogs') {
-        return Promise.resolve({_: 'messages.dialogs', dialogs: [], messages: [], chats: [], users: []}) as any;
-      }
-      if(m === 'payments.getStarsStatus') {
-        return Promise.resolve({_: 'payments.starsStatus', balance: {_: 'starsAmount', amount: 1000000, nanos: 0}, chats: [], users: []}) as any;
-      }
-      if(m === 'account.getNotifySettings' || m === 'account.getPrivacy') {
-        return Promise.resolve({_: 'peerNotifySettings'}) as any;
-      }
-      if(m === 'help.getConfig' || m === 'help.getAppConfig' || m === 'help.getNearestDc') {
-        return Promise.resolve({_: 'help.nearestDc', country: 'UA', this_dc: 2, nearest_dc: 2}) as any;
-      }
+      const u = this.appUsersManager.getUser(this.rootScope.myId);
+      if(m === 'users.getUsers') return Promise.resolve(u ? [u] : []) as any;
+      if(m === 'users.getFullUser') return Promise.resolve({_: 'users.userFull', full_user: {_: 'userFull', id: this.rootScope.myId, settings: {_: 'peerSettings'}, notify_settings: {_: 'peerNotifySettings'}}, chats: [], users: u ? [u] : []}) as any;
+      if(m === 'updates.getState') return Promise.resolve({_: 'updates.state', pts: 1, qts: 1, date: Math.floor(Date.now() / 1000), seq: 1, unread_count: 0}) as any;
+      if(m === 'messages.getDialogs' || m === 'messages.getPinnedDialogs') return Promise.resolve({_: 'messages.dialogs', dialogs: [], messages: [], chats: [], users: u ? [u] : []}) as any;
+      if(m === 'messages.getDialogFilters') return Promise.resolve({_: 'messages.dialogFilters', flags: 0, filters: []}) as any;
+      if(m === 'contacts.getContacts') return Promise.resolve({_: 'contacts.contacts', contacts: [], saved_count: 0, users: []}) as any;
+      if(m === 'contacts.getTopPeers') return Promise.resolve({_: 'contacts.topPeersDisabled'}) as any;
+      if(m === 'payments.getStarsStatus') return Promise.resolve({_: 'payments.starsStatus', balance: {_: 'starsAmount', amount: 1000000, nanos: 0}, chats: [], users: []}) as any;
+      if(m === 'payments.getStarGifts') return Promise.resolve({_: 'payments.starGifts', hash: 0, gifts: [], chats: [], users: []}) as any;
+      if(m === 'account.getNotifySettings' || m === 'account.getPrivacy') return Promise.resolve({_: 'peerNotifySettings'}) as any;
+      if(m === 'account.getAuthorizations') return Promise.resolve({_: 'account.authorizations', authorization_ttl_days: 180, authorizations: []}) as any;
+      if(m === 'help.getConfig') return Promise.resolve(this.config || {_: 'config', date: 1, expires: 2147483647, test_mode: false, this_dc: 2, dc_options: [], dc_txt_domain_name: 'https://stel.com', chat_size_max: 200, megagroup_size_max: 200000, forwarded_count_max: 100, online_update_period_ms: 210000, offline_blur_timeout_ms: 5000, offline_idle_timeout_ms: 30000, online_cloud_timeout_ms: 300000, notify_cloud_delay_ms: 30000, notify_default_delay_ms: 1500, push_chat_period_ms: 60000, push_chat_limit: 2, edit_time_limit: 172800, revoke_time_limit: 2147483647, revoke_pm_time_limit: 2147483647, rating_e_decay: 2419200, stickers_recent_limit: 200, channels_read_media_period: 604800, call_receive_timeout_ms: 20000, call_ring_timeout_ms: 90000, call_connect_timeout_ms: 30000, call_packet_timeout_ms: 10000, me_url_prefix: 'https://t.me', caption_length_max: 1024, message_length_max: 4096, webfile_dc_id: 4}) as any;
+      if(m === 'help.getAppConfig') return Promise.resolve({_: 'help.appConfig', hash: 0, config: {_: 'jsonObject', value: []}}) as any;
+      if(m === 'help.getNearestDc') return Promise.resolve({_: 'help.nearestDc', country: 'UA', this_dc: 2, nearest_dc: 2}) as any;
       return Promise.resolve({_: 'boolTrue'}) as any;
     }
+
+
       const promise = cachedNetworker.wrapApiCall(method, params, options);
       if(prepareTempMessageId) {
         this.afterMessageTempIds[prepareTempMessageId] = {
