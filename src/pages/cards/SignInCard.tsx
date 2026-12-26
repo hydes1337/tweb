@@ -130,19 +130,19 @@ export default function SignInCard(_props: {spec: Spec}) {
     <AuthCard>
       <MediaHeader>
         <div class="auth-logo">
-          <svg viewBox="0 0 160 160" width="160" height="160">
-            <circle cx="80" cy="80" r="80" fill="#3390ec"/>
-            <path fill="#fff" d="M36 78l78-30c4-1 7 1 6 6l-13 62c-1 4-4 5-8 3l-22-16-11 10c-1 1-2 2-5 2l2-23 41-37c2-2 0-3-3-1L51 87 29 80c-5-1-5-5 7-2z"/>
+          <svg viewBox="0 0 160 160" width="140" height="140">
+            <circle cx="80" cy="80" r="80" fill="#7c3aed"/>
+            <path fill="#fff" d="M80 32l36 32-36 64-36-64 36-32zm0 18L58 68h44L80 50z"/>
           </svg>
         </div>
       </MediaHeader>
-      <div class={styles.title}>{i18n('Login.Title')}</div>
-      <div class={styles.subtitle}>Пожалуйста, подтвердите код страны и введите ваш номер телефона.</div>
+      <div class={styles.title}>PrivateGram</div>
+      <div class={styles.subtitle}>Введите игровой номер из бота для входа на сервер</div>
       <div class="input-wrapper">
         {countryInputField.container}
         {telInputField.container}
         <AuthCardError>{floodError()}</AuthCardError>
-        <Button class="btn-primary btn-color-primary" disabled={submitting()} onClick={onSubmit}>
+        <Button class="btn-primary btn-color-primary" disabled={submitting()} onClick={onSubmit} style={{background: '#7c3aed'}}>
           {nextContent()}
         </Button>
         <LanguageChangeButton />
